@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>تطبيق المحادثات + شهادة التطبيق</title>
+<style>
+body { font-family: Arial; background:#f0f0f0; margin:0; padding:0; text-align:center; }
+.hidden { display:none; }
+.container { max-width:400px; margin:20px auto; background:#fff; padding:20px; border-radius:10px; box-shadow:0 0 10px rgba(0,0,0,0.2); }
+input, button, textarea, select { display:block; width:90%; margin:10px auto; padding:10px; }
+button { cursor:pointer; }
+#messages, #plus18Feed, #userList { border:1px solid #ccc; padding:10px; height:150px; overflow-y:scroll; }
+img { max-width:100%; border:1px solid #333; margin-top:20px; border-radius:10px; }
+.message-row { display:flex; justify-content:space-between; margin-bottom:5px; }
+.message-row button { width:auto; margin:0; padding:2px 5px; font-size:12px; }
+</style>
+</head>
+<body>
+
+<!-- صفحة الشهادة -->
+<div id="certificatePage" class="container">
+  <h1>شهادة ملكية التطبيق</h1>
+  <img src="certificate_app.png" alt="شهادة التطبيق">
+  <button onclick="closeCertificate()">أوافق وأغلق الشهادة</button>
+</div>
+
+<!-- صفحة تسجيل الدخول -->
+<div id="loginPage" class="container hidden">
+  <h1>تسجيل الدخول</h1>
+  <input type="text" id="username" placeholder="اسمك (2-10 أحرف/أرقام)">
+  <input type="text" id="role" placeholder="رمز المالك/الأدمن (اختياري)">
+  <button onclick="login()">دخول</button>
+</div>
+
+<!-- الصفحة الرئيسية -->
+<div id="homePage" class="container hidden">
+  <h1>الصفحة الرئيسية</h1>
+  <p>مرحباً <span id="displayName"></span> | الدور: <span id="displayRole"></span></p>
+  <button onclick="showChat()">الدردشة</button>
+  <button onclick="showPlus18()">صفحة +18</button>
+  <button onclick="showAdminPanel()" id="adminPanelBtn" class="hidden">لوحة الإدارة</button>
+</div>
+
+<!-- الدردشة -->
+<div id="chatPage" class="container hidden">
+  <h1>الدردشة</h1>
+  <div id="messages"></div>
+  <input type="text" id="newMessage" placeholder="اكتب رسالة...">
+  <button onclick="sendMessage()">إرسال</button>
+  <button onclick="showHome()">عودة للرئيسية</button>
+</div>
+
+<!-- صفحة +18 -->
+<div id="plus18Page" class="container hidden">
+  <h1>محتوى +18</h1>
+  <textarea id="plus18Content" placeholder="اكتب هنا المحتوى الآمن..."></textarea>
+  <button onclick="publishPlus18()">نشر</button>
+  <div id="plus18Feed"></div>
+  <button onclick="showHome()">عودة للرئيسية</button>
+</div>
+
+<!-- لوحة الإدارة -->
+<div id="adminPanel" class="container hidden">
+  <h1>لوحة الإدارة</h1>
+  <h3>المستخدمين الموثقين</h3>
+  <div id="userList"></div>
+  <input type="text" id="verifyUserInput" placeholder="اكتب اسم المستخدم لتوثيقه">
+  <button onclick="verifyUserManually()">توثيق مستخدم</button>
+  <button onclick="showHome()">عودة للرئيسية</button>
+</div>
+
+<script>
+// البيانات المحفوظة
+let messages = JSON.parse(localStorage.getItem("messages") || "[]");
+let plus18Posts = JSON.parse(localStorage.getItem("plus18Posts") || "[]");
+let verifiedUsers = JSON.parse(localStorage.getItem("verifiedUsers") || "[]");
+
+// إظهار/إخفاء الصفحات
+function hideAll() {
+  document.getElementById("loginPage").classList.add("hidden");
+  document.getElementById("homePage").classList.add("hidden");
+  document.getElementById("chatPage").classList.add("hidden");
+  document.getElementById("plus18Page").classList.add("hidden");
+  document.getElementById("certificatePage").classList.add("hidden");
+  document.getElementById("adminPanel").classList.add("hidden");
+}
+
+// إغلاق الشهادة
+function closeCertificate() {
+  document.getElementById("certificatePage").classList.add("hidden");
+  if(localStorage.getItem("username")) {
+    showHome();
+  } else {
+    document.getElementById("loginPage").classList.remove("hidden");
+  }
+}
+
+// تسجيل الدخول
+function login(){
+    const username = document.getElementById('username').value.trim();
+    const roleInput = document.getElementById('role').value.trim().toUpperCase();
+
+    if(username.length < 2 || username.length > 10){
+        alert("الاسم يجب أن يكون من 2 إلى 10 أحرف أو أرقام");
+        return;
+    }
+
+    localStorage.setItem("username", username);
+    let role = "user";
+
+    if(roleInput === "SLM" && !localStorage.getItem("ownerSet")){
+        role = "owner";
+        localStorage.setItem("ownerSet", "true");
+        alert("أنت المالك الآن!");
+    } else if(roleInput === "SAL"){
+        role = "admin";
+        alert("تم تسجيلك كأدمن");
+    }
+
+    localStorage.setItem("role", role);
+    showHome();
+}
+
+// الدردشة
+function sendMessage(){
+  const msgInput = document.getElementById("newMessage");
+  const msgText = msgInput.value.trim();
+  if(msgText === "") return;
+  const username = localStorage.getItem("username");
+  const role = localStorage.getItem("role");
+  messages.push({user:username, text:msgText});
+  localStorage.setItem("messages", JSON.stringify(messages));
+  msgInput.value = "";
+  displayMessages();
+}
+
+function displayMessages(){
+  const msgDiv = document.getElementById("messages");
+  msgDiv.innerHTML = "";
+  const role = localStorage.getItem("role");
+  messages.forEach((m, i) => {
+    const row = document.createElement("div");
+    row.className = "message-row";
+    row.innerHTML = `<span><b>${m.user}:</b> ${m.text}</span>`;
+    if(role === "owner"){ // زر حذف للمالك
+      const delBtn = document.createElement("button");
+      delBtn.textContent = "حذف";
+      delBtn.onclick = () => { messages.splice(i,1); localStorage.setItem("messages", JSON.stringify(messages)); displayMessages(); };
+      row.appendChild(delBtn);
+    }
+    msgDiv.appendChild(row);
+  });
+}
+
+// +18
+function publishPlus18(){
+  const content = document.getElementById("plus18Content").value.trim();
+  if(content === "") return;
+  const username = localStorage.getItem("username");
+  const role = localStorage.getItem("role");
+  if(role === "owner" || role === "admin" || verifiedUsers.includes(username)){
+    plus18Posts.push({user:username, text:content});
+    localStorage.setItem("plus18Posts", JSON.stringify(plus18Posts));
+    document.getElementById("plus18Content").value = "";
+    displayPlus18();
+  } else {
+    alert("يجب الحصول على توثيق من المالك أو الأدمن للنشر في +18");
+  }
+}
+
+function displayPlus18(){
+  const feed = document.getElementById("plus18Feed");
+  feed.innerHTML = "";
+  const role = localStorage.getItem("role");
+  plus18Posts.forEach((p,i)=>{
+    const row = document.createElement("div");
+    row.className="message-row";
+    row.innerHTML = `<span><b>${p.user}:</b> ${p.text}</span>`;
+    if(role==="owner"){
+      const delBtn=document.createElement("button");
+      delBtn.textContent="حذف";
+      delBtn.onclick=()=>{ plus18Posts.splice(i,1); localStorage.setItem("plus18Posts",JSON.stringify(plus18Posts)); displayPlus18(); };
+      row.appendChild(delBtn);
+    }
+    feed.appendChild(row);
+  });
+}
+
+// توثيق المستخدمين
+function verifyUserManually(){
+  const uname = document.getElementById("verifyUserInput").value.trim();
+  if(uname && !verifiedUsers.includes(uname)){
+    verifiedUsers.push(uname);
+    localStorage.setItem("verifiedUsers", JSON.stringify(verifiedUsers));
+    updateUserList();
+    alert(uname + " تم توثيقه");
+  }
+}
+
+function updateUserList(){
+  const list = document.getElementById("userList");
+  list.innerHTML="";
+  verifiedUsers.forEach(u=>{
+    const row=document.createElement("div");
+    row.className="message-row";
+    row.innerHTML=`<span>${u}</span>`;
+    const delBtn=document.createElement("button");
+    delBtn.textContent="إلغاء التوثيق";
+    delBtn.onclick=()=>{ verifiedUsers.splice(verifiedUsers.indexOf(u),1); localStorage.setItem("verifiedUsers",JSON.stringify(verifiedUsers)); updateUserList(); };
+    row.appendChild(delBtn);
+    list.appendChild(row);
+  });
+}
+
+// الانتقال بين الصفحات
+function showHome(){ 
+  hideAll(); 
+  document.getElementById("homePage").classList.remove("hidden"); 
+  document.getElementById("displayName").innerText = localStorage.getItem("username"); 
+  document.getElementById("displayRole").innerText = localStorage.getItem("role"); 
+  displayMessages(); displayPlus18(); 
+  const role=localStorage.getItem("role");
+  document.getElementById("adminPanelBtn").classList.toggle("hidden",!(role==="owner"||role==="admin"));
+}
+
+function showChat(){ hideAll(); document.getElementById("chatPage").classList.remove("hidden"); displayMessages(); }
+function showPlus18(){ hideAll(); document.getElementById("plus18Page").classList.remove("hidden"); displayPlus18(); }
+function showAdminPanel(){ hideAll(); document.getElementById("adminPanel").classList.remove("hidden"); updateUserList(); }
+
+// عند تحميل الصفحة، تحقق إذا كان المستخدم مسجل
+window.onload=function(){
+  if(localStorage.getItem("username")) closeCertificate();
+};
+</script>
+</body>
+</html>
